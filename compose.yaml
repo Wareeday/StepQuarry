@@ -1,0 +1,13 @@
+services:
+  coordinator:
+    build: .
+    environment:
+      SQ_TOKEN: ${SQ_TOKEN:?set a random operator token}
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["state:/data"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+volumes:
+  state: {}
