@@ -1,0 +1,15 @@
+build/
+dist/
+*.egg-info/
+*.so
+*.pyd
+*.db*
+*.sqlite*
+.venv/
+.env*
+__pycache__/
+*.pyc
+*.lock
+.cache/
+.coverage
+receipt.log

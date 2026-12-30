@@ -1,2 +1,5 @@
 # StepQuarry
-Embedded C++20 and Python runtime for AI tool calls with crash recovery, approvals, budgets and replay.
+
+Embedded Python tool runner with a native C++20 priority scheduler, SQLite recovery and human review for ambiguous writes. Release candidate under validation.
+
+Run `python -m pip install .` followed by `python -m examples.quickstart` from the repository root.

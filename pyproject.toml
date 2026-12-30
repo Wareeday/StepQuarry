@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stepquarry"
+version = "1.0.0rc1"
+readme = "README.md"
+description = "Durable tool execution for Python agents with a C++20 scheduler"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [{name="StepQuarry contributors"}]
+
+[project.urls]
+Repository = "https://github.com/Wareeday/StepQuarry"
+
+[project.scripts]
+stepquarry = "stepquarry.cli:main"
+
+[project.optional-dependencies]
+server = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1"]
+test = ["httpx>=0.27,<1"]
+telemetry = ["opentelemetry-api>=1.25,<2"]
+mcp = ["mcp>=1.10,<2"]
+postgres = ["psycopg[binary]>=3.2,<4"]
+[tool.setuptools]
+packages = ["stepquarry"]
+[tool.setuptools.package-data]
+stepquarry = ["py.typed"]
