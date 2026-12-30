@@ -51,6 +51,9 @@ class Context:
         rt, key = self.runtime, self.key
         args = json.loads(encode(args))
         fingerprint = digest([tool.name, tool.version, tool.effect, args])
+        previous = rt.get_run(key)["steps"].get(sid, {})
+        if previous.get("state") == SENT:
+            await asyncio.sleep(max(0, previous.get("retry_at", 0) - time.time()))
         while True:
             async with rt.slots:
                 run = rt.get_run(key)
@@ -69,6 +72,9 @@ class Context:
                     raise ValueError("workflow changed a recorded step")
                 unsafe = tool.effect == Effect.NON_IDEMPOTENT
                 action = _core.decide(step["state"], unsafe, step["attempts"], tool.max_attempts)
+                if (action == "exhausted" and step["state"] == SENT
+                        and tool.effect == Effect.IDEMPOTENT):
+                    action = "review"
                 if action == "reuse":
                     return step["result"]
                 if action in {"review", "wait"}:
@@ -87,6 +93,7 @@ class Context:
                 if time.time() >= run["deadline"]:
                     raise TimeoutError("deadline")
                 step["attempts"] += 1
+                step.pop("retry_at", None)
                 step["state"] = SENT
                 info = Call(key, sid, step["key"], step["attempts"])
                 rt.store.save(run, "dispatch_intent", step=sid, attempt=info.attempt)
@@ -96,10 +103,12 @@ class Context:
                 except BaseException as exc:
                     run = rt.get_run(key)
                     step = run["steps"][sid]
-                    if unsafe:
+                    retryable = isinstance(exc, (TimeoutError, Retryable))
+                    if unsafe or (tool.effect == Effect.IDEMPOTENT and
+                                  (not retryable or info.attempt >= tool.max_attempts)):
                         step["state"] = UNKNOWN
                     rt.store.save(run, "interrupted", step=sid, error=type(exc).__name__)
-                    if unsafe or not isinstance(exc, (TimeoutError, Retryable)):
+                    if unsafe or not retryable:
                         raise
                     if info.attempt >= tool.max_attempts:
                         raise
@@ -212,9 +221,10 @@ class Runtime:
             error = type(exc).__name__
         run = self.get_run(key)
         states = [s["state"] for s in run["steps"].values()]
-        if UNKNOWN in states or SENT in states and any(
-                s["state"] == SENT and s["effect"] == Effect.NON_IDEMPOTENT
-                for s in run["steps"].values()):
+        for step in run["steps"].values():
+            if step["state"] == SENT and step["effect"] == Effect.NON_IDEMPOTENT:
+                step["state"] = UNKNOWN
+        if any(step["state"] == UNKNOWN for step in run["steps"].values()):
             status = "review"
         elif error == "CancelledError":
             status = "cancelled"
@@ -262,7 +272,10 @@ class Runtime:
                 raise RuntimeError(run.get("error") or run["status"])
             if key not in self.tasks and key not in self.pending.values():
                 raise RuntimeError("run has no worker, register its workflow and recover")
-            await asyncio.sleep(.01)
+            if task := self.tasks.get(key):
+                await asyncio.wait([task])
+            else:
+                await asyncio.sleep(.01)
 
     async def stream(self, key, after=0):
         while True:
@@ -278,6 +291,8 @@ class Runtime:
         run = self.get_run(key)
         if run["status"] in TERMINAL or run["status"] == "review":
             raise ValueError("cannot cancel")
+        if run["status"] == "running" and key not in self.tasks:
+            raise ValueError("recover this run before cancellation")
         if key in self.tasks and run["status"] == "running":
             self.tasks[key].cancel()
             return
@@ -288,6 +303,9 @@ class Runtime:
 
     async def resume(self, key):
         run = self.get_run(key)
+        if key in self.tasks and self.tasks[key].done():
+            await asyncio.sleep(0)
+            run = self.get_run(key)
         if run["status"] not in PAUSED or key in self.tasks:
             raise ValueError("not paused")
         if any(s["state"] in (UNKNOWN, WAIT) for s in run["steps"].values()):
@@ -335,4 +353,5 @@ class Runtime:
         self.closed = True
         _core.operate(self.queue, 3)
         await asyncio.gather(*list(self.tasks.values()), return_exceptions=True)
+        await asyncio.sleep(0)
         self.store.close()

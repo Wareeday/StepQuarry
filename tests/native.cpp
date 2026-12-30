@@ -1,3 +1,6 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "../cpp/scheduler.hpp"
 #include <atomic>
 #include <cassert>

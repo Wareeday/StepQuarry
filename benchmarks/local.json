@@ -1,0 +1,12 @@
+{
+  "system": "Linux",
+  "architecture": "x86_64",
+  "python": "3.12.16",
+  "samples": 100,
+  "queue_cycles_per_second": 3556549,
+  "durable_run_ms": {
+    "p50": 0.541,
+    "p95": 1.349,
+    "p99": 1.625
+  }
+}
